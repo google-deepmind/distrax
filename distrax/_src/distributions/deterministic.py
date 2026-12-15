@@ -54,14 +54,12 @@ class Deterministic(distribution.Distribution):
     self._loc = jnp.asarray(loc)
     self._atol = jnp.asarray(0. if atol is None else atol)
     self._rtol = jnp.asarray(0. if rtol is None else rtol)
-    if len(self._rtol.shape) > len(self._loc.shape):
-      raise ValueError(f'The parameter `rtol` cannot have more dimensions than '
-                       f'`loc`, but their shapes are {self._rtol.shape} and '
-                       f'{self._loc.shape}, respectively.')
-    if len(self._atol.shape) > len(self._loc.shape):
-      raise ValueError(f'The parameter `atol` cannot have more dimensions than '
-                       f'`loc`, but their shapes are {self._atol.shape} and '
-                       f'{self._loc.shape}, respectively.')
+    for name, tolerance in (('rtol', self._rtol), ('atol', self._atol)):
+      shape = jnp.broadcast_shapes(tolerance.shape, self._loc.shape)
+      if shape != self._loc.shape:
+        raise ValueError(
+            f'The parameter `{name}` with shape {tolerance.shape} must '
+            f'broadcast to the shape of `loc` {self._loc.shape}.')
 
   @property
   def event_shape(self) -> Tuple[int, ...]:
