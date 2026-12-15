@@ -21,6 +21,7 @@ import chex
 from distrax._src.distributions import gumbel
 from distrax._src.utils import compat
 from distrax._src.utils import equivalence
+import jax
 import jax.numpy as jnp
 import numpy as np
 
@@ -188,6 +189,18 @@ class GumbelTest(equivalence.EquivalenceTest):
                                     dtype=np.float32),
         },
         assertion_fn=self.assertion_fn(rtol=6e-2))
+
+  def test_survival_tail(self):
+    dist = gumbel.Gumbel(loc=0., scale=1.)
+    values = jnp.array([-2., 0., 20., 120.], dtype=jnp.float32)
+    expected = -np.expm1(-np.exp(-np.asarray(values, dtype=np.float64)))
+    np.testing.assert_allclose(
+        dist.survival_function(values[:3]), expected[:3], rtol=1e-6)
+    np.testing.assert_allclose(
+        dist.log_survival_function(values), np.log(expected), rtol=1e-5)
+    grad = jax.grad(dist.log_survival_function)
+    np.testing.assert_allclose(grad(20.), -1., rtol=1e-6)
+    np.testing.assert_allclose(grad(120.), -1., rtol=1e-6)
 
   def test_jittable(self):
     super()._test_jittable(

@@ -108,6 +108,19 @@ class Gumbel(distribution.Distribution):
     z = self._standardize(value)
     return -jnp.exp(-z)  # pyrefly: ignore[unsupported-operation]
 
+  def survival_function(self, value: EventT) -> Array:
+    """See `Distribution.survival_function`."""
+    return -jnp.expm1(self.log_cdf(value))
+
+  def log_survival_function(self, value: EventT) -> Array:
+    """See `Distribution.log_survival_function`."""
+    z = self._standardize(value)
+    # In the upper tail, log(1 - exp(-exp(-z))) approaches -z. Avoid
+    # evaluating log(0) in the inactive branch when exp(-z) underflows.
+    upper_tail = z > -jnp.log(jnp.finfo(z.dtype).eps)
+    safe_z = jnp.where(upper_tail, 0., z)
+    return jnp.where(upper_tail, -z, tfp.math.log1mexp(jnp.exp(-safe_z)))
+
   def mean(self) -> Array:
     """Calculates the mean."""
     return self._loc + self._scale * jnp.euler_gamma
