@@ -69,6 +69,12 @@ class DeterministicTest(equivalence.EquivalenceTest):
     dist = self.distrax_cls(**dist_params)
     self.assertion_fn(rtol=1e-3)(dist.slack, target_value)
 
+  @parameterized.parameters('atol', 'rtol')
+  def test_tolerance_must_broadcast_to_loc(self, name):
+    for shape in ((3, 1), (2, 3)):
+      with self.subTest(shape=shape), self.assertRaises(ValueError):
+        self.distrax_cls(loc=jnp.zeros((2, 1)), **{name: jnp.ones(shape)})
+
   def test_invalid_parameters(self):
     self._test_raises_error(
         dist_kwargs={'loc': 2., 'atol': np.array([0.1, 0.2])})
