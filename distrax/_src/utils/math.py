@@ -97,7 +97,7 @@ def power_no_nan(x: Array, y: Array) -> Array:
   return jnp.where(y == 0, jnp.ones((), dtype=dtype), jnp.power(x, y))
 
 
-@power_no_nan.defjvp
+@functools.partial(power_no_nan.defjvp, symbolic_zeros=True)
 def power_no_nan_jvp(
     primals: Tuple[Array, Array],
     tangents: Tuple[Array, Array]) -> Tuple[Array, Array]:
@@ -105,9 +105,12 @@ def power_no_nan_jvp(
   x, y = primals
   x_dot, y_dot = tangents
   primal_out = power_no_nan(x, y)
-  tangent_out = (y * power_no_nan(x, y - 1) * x_dot
-                 + primal_out * jnp.log(x) * y_dot)
-  return primal_out, tangent_out
+  result_aval = jax.typeof(primal_out).at_least_vspace()
+  tangent_out_1 = scale_maybe_symbolic(
+      result_aval, x_dot, multiply_no_nan(power_no_nan(x, y - 1), y))
+  tangent_out_2 = scale_maybe_symbolic(
+      result_aval, y_dot, primal_out * jnp.log(x))
+  return primal_out, add_maybe_symbolic(tangent_out_1, tangent_out_2)
 
 
 def mul_exp(x: Array, logp: Array) -> Array:
