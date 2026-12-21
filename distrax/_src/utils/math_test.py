@@ -53,7 +53,18 @@ class MathTest(absltest.TestCase):
         lambda inputs: math.power_no_nan(inputs[0], inputs[1]))
     np.testing.assert_allclose(grad_fn((x, y)), (0., 1.), rtol=1e-3)
 
-  def test_normalize_probs(self):
+  def test_power_no_nan_grads_zero_exponent(self):
+    grad_x = jax.grad(lambda x: math.power_no_nan(x, 0.))
+    self.assertEqual(grad_x(0.), 0.)
+    self.assertEqual(grad_x(jnp.nan), 0.)
+    self.assertEqual(grad_x(jnp.inf), 0.)
+
+    grad_xy = jax.grad(lambda inputs: math.power_no_nan(inputs[0], inputs[1]))
+    dx, dy = grad_xy((0., 0.))
+    self.assertEqual(dx, 0.)
+    self.assertEqual(dy, -jnp.inf)
+    
+    def test_normalize_probs(self):
     pre_normalised_probs = jnp.array([0.4, 0.4, 0., 0.2])
     unnormalised_probs = jnp.array([4., 4., 0., 2.])
     expected_probs = jnp.array([0.4, 0.4, 0., 0.2])
