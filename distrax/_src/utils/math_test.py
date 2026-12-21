@@ -63,8 +63,8 @@ class MathTest(absltest.TestCase):
     dx, dy = grad_xy((0., 0.))
     self.assertEqual(dx, 0.)
     self.assertEqual(dy, -jnp.inf)
-    
-    def test_normalize_probs(self):
+
+  def test_normalize_probs(self):
     pre_normalised_probs = jnp.array([0.4, 0.4, 0., 0.2])
     unnormalised_probs = jnp.array([4., 4., 0., 2.])
     expected_probs = jnp.array([0.4, 0.4, 0., 0.2])
