@@ -121,6 +121,42 @@ class UniformTest(equivalence.EquivalenceTest):
 
   @chex.all_variants(with_pmap=False)
   @parameterized.named_parameters(
+      ('float16', jnp.float16, 40000., 40064.),
+      ('bfloat16', jnp.bfloat16, 2.**127, 2.**127 + 2.**121),
+      ('float32', jnp.float32, 2.**127, 2.**127 + 2.**105),
+  )
+  def test_mean_without_intermediate_overflow(self, dtype, low, high):
+    expected = jnp.array([(low + high) / 2., -(low + high) / 2., 0., 6.],
+                         dtype)
+    lows = jnp.array([low, -high, -high, 0.], dtype)
+    highs = jnp.array([high, -low, high, 12.], dtype)
+
+    def moments(low, high):
+      dist = uniform.Uniform(low, high)
+      return dist.mean(), dist.median()
+
+    for result in self.variant(moments)(lows, highs):
+      self.assertEqual(result.dtype, dtype)
+      np.testing.assert_array_equal(result, expected)
+
+  @chex.all_variants(with_pmap=False)
+  @parameterized.named_parameters(
+      ('float16', jnp.float16, 384.),
+      ('bfloat16', jnp.bfloat16, 2.**64),
+      ('float32', jnp.float32, 2.**64),
+  )
+  def test_variance_without_intermediate_overflow(self, dtype, width):
+    high = jnp.array([12., width], dtype)
+    expected = jnp.array([12., width**2 / 12.], dtype)
+    result = self.variant(
+        lambda high: uniform.Uniform(jnp.zeros_like(high), high).variance()
+    )(high)
+    self.assertEqual(result.dtype, dtype)
+    np.testing.assert_allclose(result.astype(jnp.float32),
+                               expected.astype(jnp.float32), rtol=1e-6)
+
+  @chex.all_variants(with_pmap=False)
+  @parameterized.named_parameters(
       ('kl distrax_to_distrax', 'kl_divergence', 'distrax_to_distrax'),
       ('kl distrax_to_tfp', 'kl_divergence', 'distrax_to_tfp'),
       ('kl tfp_to_distrax', 'kl_divergence', 'tfp_to_distrax'),

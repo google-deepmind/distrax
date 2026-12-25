@@ -106,11 +106,24 @@ class Uniform(distribution.Distribution):
 
   def mean(self) -> Array:
     """Calculates the mean."""
-    return (self.low + self.high) / 2.
+    dtype = jnp.result_type(self.low, self.high)
+    compute_dtype = jnp.promote_types(dtype, jnp.float32)
+    low, high = self.low, self.high
+    if compute_dtype != dtype:
+      low, high = low.astype(compute_dtype), high.astype(compute_dtype)
+    total = low + high
+    midpoint = jnp.where(jnp.isinf(total), low / 2. + high / 2., total / 2.)
+    return midpoint if compute_dtype == dtype else midpoint.astype(dtype)
 
   def variance(self) -> Array:
     """Calculates the variance."""
-    return jnp.square(self.range) / 12.
+    dtype = jnp.result_type(self.low, self.high)
+    compute_dtype = jnp.promote_types(dtype, jnp.float32)
+    low, high = self.low, self.high
+    if compute_dtype != dtype:
+      low, high = low.astype(compute_dtype), high.astype(compute_dtype)
+    variance = jnp.square((high - low) / math.sqrt(12.))
+    return variance if compute_dtype == dtype else variance.astype(dtype)
 
   def stddev(self) -> Array:
     """Calculates the standard deviation."""
