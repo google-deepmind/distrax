@@ -35,6 +35,42 @@ SIZE = 3
 
 class ClippedTest(parameterized.TestCase):
 
+  @parameterized.product(
+      factory=[clipped.ClippedNormal, clipped.ClippedLogistic],
+      jit=[False, True],
+  )
+  def test_equal_bounds_are_point_mass(self, factory, jit):
+    def evaluate(loc):
+      dist = factory(loc=loc, scale=1., minimum=2., maximum=2.)
+      sample, sample_log_prob = dist.sample_and_log_prob(
+          seed=jax.random.PRNGKey(42), sample_shape=(5,))
+      return sample, sample_log_prob, dist.log_prob(jnp.array([1., 2., 3.]))
+
+    if jit:
+      evaluate = jax.jit(evaluate)
+    sample, sample_log_prob, log_prob = evaluate(2.)
+    np.testing.assert_array_equal(sample, jnp.full((5,), 2.))
+    np.testing.assert_array_equal(sample_log_prob, jnp.zeros(5))
+    np.testing.assert_array_equal(log_prob, [-np.inf, 0., -np.inf])
+
+  @parameterized.parameters(False, True)
+  def test_equal_bounds_in_batched_distribution(self, jit):
+    def evaluate(loc):
+      dist = clipped.ClippedNormal(
+          loc=loc, scale=1., minimum=jnp.array([0., -1.]),
+          maximum=jnp.array([0., 1.]))
+      return dist.log_prob(jnp.array([[0., -1.], [0., 0.], [0., 1.]]))
+
+    if jit:
+      evaluate = jax.jit(evaluate)
+    result = evaluate(jnp.zeros(2))
+    reference = normal.Normal(loc=0., scale=1.)
+    expected = jnp.array([
+        [0., reference.log_cdf(-1.)],
+        [0., reference.log_prob(0.)],
+        [0., reference.log_survival_function(1.)]])
+    np.testing.assert_allclose(result, expected, rtol=1e-6)
+
   @parameterized.parameters([
       [clipped.ClippedLogistic, logistic.Logistic],
       [clipped.ClippedNormal, normal.Normal],

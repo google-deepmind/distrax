@@ -43,6 +43,7 @@ class Clipped(base_distribution.Distribution):
 
     The samples outside of `[minimum, maximum]` are clipped to the boundary.
     The log probability of samples outside of this range is `-inf`.
+    If both boundaries are equal, all probability mass lies at that value.
 
     Args:
       distribution: a Distrax / TFP distribution to be wrapped.
@@ -63,7 +64,9 @@ class Clipped(base_distribution.Distribution):
     self._distribution = conversion.as_distribution(distribution)
     self._minimum = jnp.broadcast_to(minimum, self._distribution.batch_shape)
     self._maximum = jnp.broadcast_to(maximum, self._distribution.batch_shape)
-    self._log_prob_minimum = self._distribution.log_cdf(minimum)
+    self._log_prob_minimum = jnp.where(
+        self._minimum == self._maximum, 0.,
+        self._distribution.log_cdf(minimum))
     self._log_prob_maximum = self._distribution.log_survival_function(maximum)
 
   def _sample_n(self, key: PRNGKey, n: int) -> Array:
