@@ -142,10 +142,11 @@ class MixtureSameFamily(distribution.Distribution):
     component_axis = -1 - len(self.event_shape)
 
     # Using: Var(Y) = E[Var(Y|X)] + Var(E[Y|X]).
-    mean = jnp.sum(means * weights, axis=component_axis)
+    centered_means = means - jax.lax.slice_in_dim(
+        means, 0, 1, axis=component_axis)
+    mean = jnp.sum(centered_means * weights, axis=component_axis, keepdims=True)
     mean_cond_var = jnp.sum(weights * variances, axis=component_axis)
-    # Need to add an axis to `mean` to make it broadcast over components.
-    sq_diff = jnp.square(means - jnp.expand_dims(mean, axis=component_axis))
+    sq_diff = jnp.square(centered_means - mean)
     var_cond_mean = jnp.sum(weights * sq_diff, axis=component_axis)
     return mean_cond_var + var_cond_mean
 

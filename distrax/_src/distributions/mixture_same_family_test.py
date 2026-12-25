@@ -31,6 +31,50 @@ from tensorflow_probability.substrates import jax as tfp
 tfd = tfp.distributions
 
 
+class MixtureVarianceTest(chex.TestCase):
+
+  @chex.all_variants(with_pmap=False)
+  @parameterized.named_parameters(
+      ('unit_scale', 1e8, 1.),
+      ('small_scale', 1e4, 1e-3),
+  )
+  def test_identical_components(self, loc, scale):
+    def variance(loc, scale):
+      dist = MixtureSameFamily(
+          Categorical(logits=jnp.zeros(5, dtype=jnp.float32)),
+          Normal(jnp.full((5,), loc, dtype=jnp.float32),
+                 jnp.full((5,), scale, dtype=jnp.float32)))
+      return dist.variance()
+
+    actual = self.variant(variance)(loc, scale)
+    np.testing.assert_allclose(actual, scale**2, rtol=1e-6)
+
+  @chex.all_variants(with_pmap=False)
+  def test_translation_invariance_batched_events(self):
+    means = jnp.array([[[0., 16.], [8., 0.], [24., 8.], [16., 24.]],
+                       [[16., 0.], [8., 24.], [0., 8.], [24., 16.]]],
+                      dtype=jnp.float32)
+    probs = jnp.array([[.1, .2, .3, .4], [.3, .3, .3, .1]],
+                      dtype=jnp.float32)
+    scale = jnp.ones_like(means)
+
+    def variance(means):
+      return MixtureSameFamily(
+          Categorical(probs=probs),
+          MultivariateNormalDiag(means, scale)).variance()
+
+    means64 = np.asarray(means, dtype=np.float64)
+    weights64 = np.asarray(probs, dtype=np.float64)[..., None]
+    expected_mean = np.sum(weights64 * means64, axis=-2, keepdims=True)
+    expected = 1. + np.sum(
+        weights64 * (means64 - expected_mean)**2, axis=-2)
+    evaluate = self.variant(variance)
+    np.testing.assert_allclose(evaluate(means), expected, rtol=1e-6)
+    np.testing.assert_allclose(
+        evaluate(means + jnp.array([1e8, -1e8], dtype=jnp.float32)),
+        expected, rtol=1e-6)
+
+
 class TFPLogitsCategoricalTFPMultivariateComponents(equivalence.EquivalenceTest
                                                    ):
   """Class to test distrax mixture against tfp mixture.
