@@ -335,5 +335,24 @@ class MixtureSameFamilySlicingTest(parameterized.TestCase):
         self.scale_diag[:, -1, ...])
 
 
+class MixtureVarianceTest(absltest.TestCase):
+
+  def test_zero_weight_outlier(self):
+    mixture = MixtureSameFamily(
+        Categorical(probs=jnp.array([0., 0.5, 0.5])),
+        Normal(jnp.array([1e8, -1., 1.]), jnp.ones(3)))
+    np.testing.assert_allclose(mixture.variance(), 2., rtol=1e-6)
+
+  def test_shared_offset(self):
+    def variance(loc):
+      mixture = MixtureSameFamily(
+          Categorical(logits=jnp.zeros(5)), Normal(loc, jnp.ones_like(loc)))
+      return mixture.variance()
+
+    loc = jnp.full((5,), 1e8, dtype=jnp.float32)
+    for fn in (variance, jax.jit(variance)):
+      np.testing.assert_allclose(fn(loc), 1., rtol=1e-6)
+
+
 if __name__ == '__main__':
   absltest.main()

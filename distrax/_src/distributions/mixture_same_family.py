@@ -142,6 +142,13 @@ class MixtureSameFamily(distribution.Distribution):
     component_axis = -1 - len(self.event_shape)
 
     # Using: Var(Y) = E[Var(Y|X)] + Var(E[Y|X]).
+    # Remove the common offset before averaging so that rounding the
+    # weighted sum does not introduce variance between identical components.
+    # Anchor on a most probable component so a zero-weight outlier cannot
+    # shift the other means away from zero.
+    index = jnp.argmax(weights, axis=component_axis, keepdims=True)
+    origin = jnp.take_along_axis(means, index, axis=component_axis)
+    means = means - origin
     mean = jnp.sum(means * weights, axis=component_axis)
     mean_cond_var = jnp.sum(weights * variances, axis=component_axis)
     # Need to add an axis to `mean` to make it broadcast over components.
