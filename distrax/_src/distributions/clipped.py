@@ -17,6 +17,7 @@
 from typing import Tuple
 
 import chex
+from distrax._src.distributions import bernoulli
 from distrax._src.distributions import distribution as base_distribution
 from distrax._src.distributions import logistic
 from distrax._src.distributions import normal
@@ -64,7 +65,13 @@ class Clipped(base_distribution.Distribution):
     self._minimum = jnp.broadcast_to(minimum, self._distribution.batch_shape)
     self._maximum = jnp.broadcast_to(maximum, self._distribution.batch_shape)
     self._log_prob_minimum = self._distribution.log_cdf(minimum)
-    self._log_prob_maximum = self._distribution.log_survival_function(maximum)
+    # The survival function is strict, but clipping includes the endpoint.
+    # Bernoulli samples can also be represented by floats or booleans.
+    threshold = maximum
+    if (jnp.issubdtype(self._distribution.dtype, jnp.integer) or
+        isinstance(self._distribution, bernoulli.Bernoulli)):
+      threshold = jnp.ceil(jnp.asarray(maximum, dtype=float)) - 1
+    self._log_prob_maximum = self._distribution.log_survival_function(threshold)
 
   def _sample_n(self, key: PRNGKey, n: int) -> Array:
     """See `Distribution._sample_n`."""

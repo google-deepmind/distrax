@@ -18,6 +18,7 @@ from absl.testing import absltest
 from absl.testing import parameterized
 
 import chex
+from distrax._src.distributions import bernoulli
 from distrax._src.distributions import clipped
 from distrax._src.distributions import logistic
 from distrax._src.distributions import normal
@@ -198,6 +199,14 @@ class ClippedTest(parameterized.TestCase):
         maximum=jnp.array([MAXIMUM]*SIZE))
     self.assertEqual(dist.event_shape, ())
     self.assertEqual(dist.event_shape, ())
+
+  def test_bernoulli_includes_upper_endpoint(self):
+    base = bernoulli.Bernoulli(probs=0.75)
+    for maximum in (1, 2):
+      dist = clipped.Clipped(base, 0, maximum)
+      np.testing.assert_allclose(dist.prob(jnp.array([0, 1])), [0.25, 0.75])
+    dist = clipped.Clipped(base, 0, 0.5)
+    np.testing.assert_allclose(dist.prob(jnp.array([0., 0.5])), [0.25, 0.75])
 
 
 if __name__ == '__main__':
