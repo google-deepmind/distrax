@@ -106,11 +106,17 @@ class Uniform(distribution.Distribution):
 
   def mean(self) -> Array:
     """Calculates the mean."""
-    return (self.low + self.high) / 2.
+    # Accumulate half-precision endpoints in float32 before dividing.
+    dtype = jnp.result_type(self.low, self.high)
+    work_dtype = jnp.promote_types(dtype, jnp.float32)
+    midpoint = (self.low.astype(work_dtype) + self.high.astype(work_dtype)) / 2.
+    return midpoint.astype(dtype)
 
   def variance(self) -> Array:
     """Calculates the variance."""
-    return jnp.square(self.range) / 12.
+    width = self.range
+    work_dtype = jnp.promote_types(width.dtype, jnp.float32)
+    return (jnp.square(width.astype(work_dtype)) / 12.).astype(width.dtype)
 
   def stddev(self) -> Array:
     """Calculates the standard deviation."""
