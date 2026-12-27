@@ -165,5 +165,22 @@ class UniformTest(equivalence.EquivalenceTest):
     self.assertEqual(dist[..., -1].high.shape, (3, 4))
     self.assertion_fn(rtol=1e-3)(dist[..., -1].high, high)  # Not slicing high.
 
+  def test_float16_moments(self):
+    def moments(low, high):
+      dist = uniform.Uniform(low, high)
+      return dist.mean(), dist.median(), dist.variance()
+
+    low = jnp.array([0, 40000, 0], dtype=jnp.float16)
+    high = jnp.array([12, 40064, 384], dtype=jnp.float16)
+    for fn in (moments, jax.jit(moments)):
+      mean, median, variance = fn(low, high)
+      for result in (mean, median, variance):
+        self.assertEqual(result.dtype, jnp.float16)
+      np.testing.assert_array_equal(mean, [6, 40032, 192])
+      np.testing.assert_array_equal(mean, median)
+      np.testing.assert_array_equal(
+          variance, np.array([12, 4096 / 12, 12288], dtype=np.float16))
+
+
 if __name__ == '__main__':
   absltest.main()
