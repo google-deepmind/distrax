@@ -20,6 +20,7 @@ from absl.testing import parameterized
 import chex
 from distrax._src.distributions import bernoulli
 from distrax._src.utils import equivalence
+import jax
 import jax.numpy as jnp
 import numpy as np
 from scipy import special as sp_special
@@ -212,6 +213,33 @@ class BernoulliTest(equivalence.EquivalenceTest):
             dist_kwargs=distr_params,
             call_args=(value,),
             assertion_fn=self.assertion_fn(rtol=1e-2))
+
+  @chex.all_variants(with_pmap=False)
+  def test_rare_zero_from_logits(self):
+    def quantities(logits):
+      dist = self.distrax_cls(logits=logits)
+      return dist.prob(0), dist.cdf(0), dist.variance()
+
+    x = jnp.float32(20.)
+    prob, cdf, variance = self.variant(quantities)(x)
+    p_zero = sp_special.expit(-20.)
+    np.testing.assert_allclose(prob, p_zero, rtol=1e-6)
+    np.testing.assert_allclose(cdf, p_zero, rtol=1e-6)
+    np.testing.assert_allclose(variance, p_zero * (1. - p_zero), rtol=1e-6)
+
+    # A saturated sigmoid can also lose the derivative in the opposite tail.
+    grad = self.variant(jax.grad(lambda t: quantities(t)[1]))
+    np.testing.assert_allclose(grad(-x), -p_zero * (1. - p_zero), rtol=1e-6)
+
+  @chex.all_variants(with_pmap=False)
+  def test_log_cdf_from_large_logits(self):
+    def log_cdf(logit):
+      return self.distrax_cls(logits=logit).log_cdf(0)
+
+    # The probability underflows, but its logarithm and slope are finite.
+    value, grad = self.variant(jax.value_and_grad(log_cdf))(jnp.float32(100.))
+    np.testing.assert_allclose(value, -100.)
+    np.testing.assert_allclose(grad, -1.)
 
   @chex.all_variants(with_pmap=False)
   @parameterized.named_parameters(

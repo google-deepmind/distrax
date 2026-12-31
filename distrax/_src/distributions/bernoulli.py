@@ -99,6 +99,13 @@ class Bernoulli(distribution.Distribution):
       return self._probs
     return jax.nn.sigmoid(self._logits)  # pyrefly: ignore[bad-argument-type]
 
+  def _prob_zero(self) -> Array:
+    if self._logits is None:
+      return 1. - self.probs
+    # Subtraction loses small probabilities for large positive logits.
+    # sigmoid(-logits) loses the derivative for large negative logits.
+    return jnp.exp(-jax.nn.softplus(self._logits))
+
   def _log_probs_parameter(self) -> Tuple[Array, Array]:
     if self._logits is None:
       # pyrefly: ignore[unsupported-operation]
@@ -124,22 +131,28 @@ class Bernoulli(distribution.Distribution):
   def prob(self, value: EventT) -> Array:
     """See `Distribution.prob`."""
     probs1 = self.probs
-    probs0 = 1 - probs1
+    probs0 = self._prob_zero()
     return (math.multiply_no_nan(probs0, 1 - value) +
             math.multiply_no_nan(probs1, value))
 
   def cdf(self, value: EventT) -> Array:
     """See `Distribution.cdf`."""
     # For value < 0 the output should be zero because support = {0, 1}.
+    probs0 = self._prob_zero()
     return jnp.where(value < 0,
-                     jnp.array(0., dtype=self.probs.dtype),
+                     jnp.array(0., dtype=probs0.dtype),
                      jnp.where(value >= 1,
-                               jnp.array(1.0, dtype=self.probs.dtype),
-                               1 - self.probs))
+                               jnp.array(1.0, dtype=probs0.dtype),
+                               probs0))
 
   def log_cdf(self, value: EventT) -> Array:
     """See `Distribution.log_cdf`."""
-    return jnp.log(self.cdf(value))
+    if self._logits is None:
+      return jnp.log(self.cdf(value))
+    log_probs0 = -jax.nn.softplus(self._logits)
+    return jnp.where(value < 0,
+                     jnp.array(-jnp.inf, dtype=log_probs0.dtype),
+                     jnp.where(value >= 1, 0., log_probs0))
 
   def entropy(self) -> Array:
     """See `Distribution.entropy`."""
@@ -155,7 +168,7 @@ class Bernoulli(distribution.Distribution):
 
   def variance(self) -> Array:
     """See `Distribution.variance`."""
-    return (1 - self.probs) * self.probs
+    return self._prob_zero() * self.probs
 
   def mode(self) -> Array:
     """See `Distribution.probs`."""
