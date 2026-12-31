@@ -249,6 +249,22 @@ class VonMisesTest(equivalence.EquivalenceTest):
         expected_log_prob, log_prob, rtol=1e-04, atol=1e-04
     )
 
+  @parameterized.parameters(50., 100., 1000.)
+  def test_von_mises_log_pdf_large_concentration(self, concentration):
+    loc = .1
+    x = loc + np.array([-.2, -.05, 0., .05, .2])
+    vm = self.distrax_cls(loc, concentration)
+    expected_log_prob = sp_stats.vonmises.logpdf(x, concentration, loc=loc)
+    np.testing.assert_allclose(
+        vm.log_prob(x), expected_log_prob, rtol=1e-3, atol=1e-3
+    )
+    # The gradient with respect to the concentration must be finite as well.
+    grad = jax.grad(lambda c: self.distrax_cls(loc, c).log_prob(loc))(
+        concentration)
+    expected_grad = 1. - (
+        scipy.special.i1e(concentration) / scipy.special.i0e(concentration))
+    np.testing.assert_allclose(grad, expected_grad, atol=1e-5)
+
   def test_von_mises_log_pdf_uniform(self):
     x = np.array([2., 3., 4., 5., 6., 7.])
     vm = self.distrax_cls(.1, 0.)

@@ -137,9 +137,11 @@ class VonMises(distribution.Distribution):
   def log_prob(self, value: EventT) -> Array:
     """The logarithm of the probability of value under the distribution."""
     conc = self._concentration
-    i_0 = jax.scipy.special.i0(conc)
+    # `i0` overflows for large `conc`, unlike `i0e(x) = exp(-x) * i0(x)`.
+    i0e = jax.scipy.special.i0e(conc)
     return (
-        conc * jnp.cos(value - self._loc) - math.log(2 * math.pi) - jnp.log(i_0)
+        conc * (jnp.cos(value - self._loc) - 1.)
+        - math.log(2 * math.pi) - jnp.log(i0e)
     )
 
   def _sample_n(self, key: PRNGKey, n: int) -> Array:
