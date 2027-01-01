@@ -30,6 +30,15 @@ PRNGKey = chex.PRNGKey
 EventT = distribution.EventT
 
 
+def _category_index(value: EventT) -> Array:
+  """Map non-integral events to an index outside the support."""
+  value = jnp.asarray(value)
+  if jnp.issubdtype(value.dtype, jnp.floating):
+    index = value.astype(jnp.int32)
+    return jnp.where(value == index, index, -1)
+  return value
+
+
 class Categorical(distribution.Distribution):
   """Categorical distribution."""
 
@@ -101,6 +110,7 @@ class Categorical(distribution.Distribution):
 
   def log_prob(self, value: EventT) -> Array:
     """See `Distribution.log_prob`."""
+    value = _category_index(value)
     value_one_hot = jax.nn.one_hot(
         value, self.num_categories, dtype=self.logits.dtype)
     mask_outside_domain = jnp.logical_or(
@@ -111,6 +121,7 @@ class Categorical(distribution.Distribution):
 
   def prob(self, value: EventT) -> Array:
     """See `Distribution.prob`."""
+    value = _category_index(value)
     value_one_hot = jax.nn.one_hot(
         value, self.num_categories, dtype=self.probs.dtype)
     return jnp.sum(math.multiply_no_nan(self.probs, value_one_hot), axis=-1)

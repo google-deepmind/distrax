@@ -273,6 +273,16 @@ class CategoricalTest(equivalence.EquivalenceTest):
         jnp.log(1. - jnp.cumsum(normalized_probs)))
 
   @chex.all_variants
+  def test_log_prob_fractional_values(self):
+    dist = self.distrax_cls(probs=jnp.asarray([0.2, 0.3, 0.5]))
+    values = jnp.asarray([0., 0.5, 1., 1.5, 2.])
+    log_probs = self.variant(dist.log_prob)(values)
+    expected = [0.2, 0., 0.3, 0., 0.5]
+    np.testing.assert_allclose(self.variant(dist.prob)(values), expected)
+    np.testing.assert_allclose(jnp.exp(log_probs), expected, atol=1e-6)
+    self.assertTrue(np.all(log_probs[1::2] == -jnp.inf))
+
+  @chex.all_variants
   def test_method_with_input_outside_domain(self):
     probs = jnp.asarray([0.2, 0.3, 0.5])
     dist = self.distrax_cls(probs=probs)
